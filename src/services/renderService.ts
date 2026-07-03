@@ -44,7 +44,27 @@ export class RenderService {
   constructor(
     private readonly app: App,
     private readonly component: Component,
+    private readonly debugLogEnabled: boolean = false,
   ) {}
+
+  /** Log only when debugLogEnabled is true. */
+  private log(...args: unknown[]): void {
+    if (this.debugLogEnabled) {
+      console.log("[Render API]", ...args);
+    }
+  }
+
+  private logWarn(...args: unknown[]): void {
+    if (this.debugLogEnabled) {
+      console.warn("[Render API]", ...args);
+    }
+  }
+
+  private logError(...args: unknown[]): void {
+    if (this.debugLogEnabled) {
+      console.error("[Render API]", ...args);
+    }
+  }
 
   /**
    * Render a request. Tries dataview first if applicable, falls back to
@@ -59,17 +79,21 @@ export class RenderService {
         return await this.renderDataviewJS(req.code, req.format);
       }
       if (req.filePath) {
+        this.log("render() filePath branch: filePath=", JSON.stringify(req.filePath), "format=", req.format, "inlineImages=", req.inlineImages);
         const file = this.app.vault.getAbstractFileByPath(req.filePath);
         if (!file || !(file instanceof TFile)) {
+          this.logWarn("render() filePath branch: FILE NOT FOUND:", req.filePath);
           return { success: false, error: `File not found: ${req.filePath}` };
         }
+        this.log("render() filePath branch: file FOUND, reading content...");
         const content = await this.app.vault.read(file);
-        return await this.renderMarkdown(content, req.filePath, req.format);
+        this.log("render() filePath branch: content read, length=", content.length, "calling renderMarkdown");
+        return await this.renderMarkdown(content, req.filePath, req.format, req.inlineImages);
       }
       if (req.content) {
         // Use explicit sourcePath if provided, otherwise empty (no path context)
         const sourcePath = req.sourcePath ?? "";
-        return await this.renderMarkdown(req.content, sourcePath, req.format);
+        return await this.renderMarkdown(req.content, sourcePath, req.format, req.inlineImages);
       }
       return { success: false, error: "No content, query, filePath, or code provided" };
     } catch (err) {
@@ -143,6 +167,7 @@ export class RenderService {
     content: string,
     sourcePath: string,
     format?: "html" | "text" | "json",
+    inlineImages?: boolean,
   ): Promise<RenderResult> {
     const doc = activeDocument;
     const el = doc.createElement("div");
@@ -150,16 +175,80 @@ export class RenderService {
     doc.body.appendChild(el);
 
     try {
-      // Preprocess wiki-style embeds to inline base64 <img> tags
-      const preprocessed = await this.preprocessWikiEmbeds(content, sourcePath);
-      await MarkdownRenderer.render(this.app, preprocessed, el, sourcePath, this.component);
-      await this.waitForPostProcessors();
+      // Step 1: Preprocess wiki-style embeds to app:// <img> tags
+      this.log("renderMarkdown step 1: preprocessWikiEmbeds, sourcePath=", JSON.stringify(sourcePath), "content.length=", content.length);
+      let preprocessed: string;
+      try {
+        preprocessed = this.preprocessWikiEmbeds(content, sourcePath);
+      } catch (err1) {
+        const msg1 = err1 instanceof Error ? err1.message : String(err1);
+        this.logError("renderMarkdown FAILED at step 1 (preprocessWikiEmbeds):", msg1);
+        return { success: false, error: `Preprocess failed: ${msg1}` };
+      }
+
+      // Step 2: MarkdownRenderer.render()
+      this.log("renderMarkdown step 2: MarkdownRenderer.render, sourcePath=", JSON.stringify(sourcePath), "this.component=", typeof this.component, "this.app=", typeof this.app);
+      try {
+        await MarkdownRenderer.render(this.app, preprocessed, el, sourcePath, this.component);
+      } catch (err2) {
+        const msg2 = err2 instanceof Error ? err2.message : String(err2);
+        this.logError("renderMarkdown FAILED at step 2 (MarkdownRenderer.render):", msg2, "sourcePath type:", typeof sourcePath, "sourcePath:", JSON.stringify(sourcePath));
+        return { success: false, error: `Markdown render failed: ${msg2}` };
+      }
+
+      // Step 3: Wait for post-processors
+      this.log("renderMarkdown step 3: waitForPostProcessors");
+      try {
+        await this.waitForPostProcessors();
+      } catch (err3) {
+        const msg3 = err3 instanceof Error ? err3.message : String(err3);
+        this.logError("renderMarkdown FAILED at step 3 (waitForPostProcessors):", msg3);
+        return { success: false, error: `Post-processor wait failed: ${msg3}` };
+      }
 
       let html = el.innerHTML;
       const text = el.textContent ?? "";
 
-      // Inline images: convert app:// URLs to base64 data URIs
-      html = await this.inlineImages(html);
+      // Step 4: Image processing
+      this.log("renderMarkdown step 4: image processing, inlineImages=", inlineImages);
+      if (inlineImages === true) {
+        try {
+          html = await this.inlineImages(html);
+        } catch (err4) {
+          const msg4 = err4 instanceof Error ? err4.message : String(err4);
+          this.logError("renderMarkdown step 4a (inlineImages) failed, returning HTML as-is:", msg4);
+          // Don't block the request — text content is still valid
+        }
+      } else {
+        try {
+          const result = this.appUrlsToFilePaths(html);
+          // If appUrlsToFilePaths failed (output still has app:// URLs),
+          // fallback to inlineImages to avoid broken images in the output
+          if (/app:\/\//.test(result)) {
+            this.logWarn("renderMarkdown step 4b: appUrlsToFilePaths left unresolved app:// URLs, falling back to inlineImages");
+            try {
+              html = await this.inlineImages(html);
+            } catch (errFallback) {
+              const msgFb = errFallback instanceof Error ? errFallback.message : String(errFallback);
+              this.logError("renderMarkdown step 4b: inlineImages fallback also failed:", msgFb);
+              // Both failed — return HTML as-is with original result (text content still valid)
+              html = result;
+            }
+          } else {
+            html = result;
+          }
+        } catch (err4b) {
+          const msg4b = err4b instanceof Error ? err4b.message : String(err4b);
+          this.logWarn("renderMarkdown step 4b: appUrlsToFilePaths threw, falling back to inlineImages:", msg4b);
+          try {
+            html = await this.inlineImages(html);
+          } catch (err4c) {
+            const msg4c = err4c instanceof Error ? err4c.message : String(err4c);
+            this.logError("renderMarkdown step 4c: inlineImages fallback also failed:", msg4c);
+            // Both failed — return HTML as-is (text content still valid, images will be broken)
+          }
+        }
+      }
 
       if (format === "json") {
         return { success: true, data: { html, text }, mimeType: "application/json" };
@@ -177,81 +266,64 @@ export class RenderService {
   }
 
   /**
-   * Preprocess Obsidian wiki-style image embeds (![[...]]) to inline
-   * base64 `<img>` tags.  This avoids an Obsidian internal rendering error
-   * where MarkdownRenderer fails on ![[...]] embeds for image files with
-   * Chinese paths.
+   * Preprocess Obsidian wiki-style image embeds (![[...]]) to `<img>` tags
+   * with app:// URLs (Obsidian internal protocol).
    *
-   * Image files (png, jpg, etc.) are read directly via the vault API,
-   * converted to base64, and embedded inline.  Non-image embeds (notes,
-   * PDFs, etc.) pass through unchanged.
+   * The app:// URL is later converted to a base64 data URI by inlineImages(),
+   * which runs after MarkdownRenderer completes.  This avoids passing raw
+   * base64 data through the markdown render pipeline, which can cause
+   * Obsidian's internal path resolver to choke on data: URIs.
    */
-  private async preprocessWikiEmbeds(
+  private preprocessWikiEmbeds(
     content: string,
     sourcePath: string,
-  ): Promise<string> {
+  ): string {
     const IMAGE_EXTS = new Set([
       "png", "jpg", "jpeg", "gif", "webp", "svg",
       "bmp", "ico", "tiff", "tif", "avif",
     ]);
 
-    const replacements: Array<{
-      match: string;
-      html: string;
-      vaultPath: string;
-      alt: string;
-      ext: string;
-    }> = [];
-
-    // Collect replacement info first (no async in the replace callback)
     const regex = /!\[\[([^\]]+)\]\]/g;
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(content)) !== null) {
-      const fullMatch = match[0];
-      const inner = match[1];
+    const APP_BASE = "app://obsidian.md/";
+
+    return content.replace(regex, (_match, inner: string) => {
       const parts = inner.split("|");
       const embedPath = parts[0].trim();
       const altOrSize = parts[1]?.trim() ?? "";
 
       const ext = embedPath.split(".").pop()?.toLowerCase();
-      if (!ext || !IMAGE_EXTS.has(ext)) continue;
+      if (!ext || !IMAGE_EXTS.has(ext)) return _match;
 
       const isDimension = /^\d+[xX]\d+$/.test(altOrSize) || /^\d+$/.test(altOrSize);
       const alt = altOrSize && !isDimension ? altOrSize : "image";
 
-      // ![[...]] paths are always vault-root-relative, use as-is
-      const vaultPath = embedPath;
-
-      replacements.push({ match: fullMatch, html: "", vaultPath, alt, ext });
-    }
-
-    if (replacements.length === 0) return content;
-
-    // Read images concurrently and build data URIs
-    const results = await Promise.all(replacements.map(async (r) => {
-      try {
-        const file = this.app.vault.getAbstractFileByPath(r.vaultPath);
-        if (!file || !(file instanceof TFile)) return null;
-        const arrayBuffer = await this.app.vault.readBinary(file);
-        const base64 = this.arrayBufferToBase64(arrayBuffer);
-        const mimeType = this.getMimeType(r.ext);
-        return {
-          original: r.match,
-          html: `<img src="data:${mimeType};base64,${base64}" alt="${r.alt}">`,
-        };
-      } catch {
-        return null;
+      // Resolve relative embed paths against sourcePath's directory
+      let resolvedPath = embedPath;
+      if (sourcePath && !embedPath.startsWith("/") && !embedPath.includes("/")) {
+        // Bare filename in a note at a subdirectory: resolve relative to note dir
+        const dir = sourcePath.includes("/") ? sourcePath.replace(/\/[^/]+$/, "") : "";
+        if (dir) {
+          resolvedPath = dir + "/" + embedPath;
+        }
       }
-    }));
 
-    // Apply all replacements (valid ones only)
-    let result = content;
-    for (const item of results) {
-      if (item) {
-        result = result.split(item.original).join(item.html);
+      // Build app:// URL — vault paths use forward slashes
+      const encodedPath = resolvedPath.split("/").map(encodeURIComponent).join("/");
+      const src = APP_BASE + encodedPath;
+
+      let img = `<img src="${src}" alt="${alt}">`;
+
+      // Preserve dimension hint as width attribute
+      const dimMatch = altOrSize.match(/^(\d+)(?:[xX](\d+))?$/);
+      if (dimMatch) {
+        img = `<img src="${src}" alt="${alt}" width="${dimMatch[1]}">`;
+        if (dimMatch[2]) {
+          img = `<img src="${src}" alt="${alt}" width="${dimMatch[1]}" height="${dimMatch[2]}">`;
+        }
       }
-    }
-    return result;
+
+      return img;
+    });
   }
 
   /**
@@ -272,7 +344,11 @@ export class RenderService {
       appUrls.push(match[1]);
     }
 
-    if (appUrls.length === 0) return html;
+    if (appUrls.length === 0) {
+      this.log("inlineImages: no app:// URLs found in HTML, returning unchanged");
+      return html;
+    }
+    this.log("inlineImages: found", appUrls.length, "app:// URLs:", appUrls);
 
     // Deduplicate by URL to avoid redundant reads
     const uniqueUrls = [...new Set(appUrls)];
@@ -280,14 +356,23 @@ export class RenderService {
     // Get vault base path for Windows absolute path → vault-relative conversion
     const vaultAdapter = this.app.vault.adapter as { getFullPath?: () => string; basePath?: string };
     const vaultBasePath: string = vaultAdapter.getFullPath?.() ?? vaultAdapter.basePath ?? "";
+    this.log("inlineImages: vaultBasePath=", vaultBasePath);
 
     // Process all images concurrently
     const urlToDataUri = new Map<string, string>();
+    const skippedFiles: string[] = [];
     await Promise.all(uniqueUrls.map(async (appUrl) => {
       try {
         const parsed = new URL(appUrl);
+        // Guard: pathname could be undefined in Electron's app:// protocol handling
+        if (!parsed.pathname) {
+          this.logWarn("inlineImages: parsed URL pathname is empty/undefined for:", appUrl);
+          skippedFiles.push(appUrl);
+          return;
+        }
         // URL pathname starts with / — remove it to get the actual path
         let filePath = decodeURIComponent(parsed.pathname).replace(/^[/\\]/, "");
+        this.log("inlineImages: parsed URL:", appUrl, "→ filePath:", filePath);
 
         // If it's a Windows absolute path (e.g. C:/path/...), strip vault base path
         if (/^[A-Za-z]:[/\\]/.test(filePath) && vaultBasePath) {
@@ -295,34 +380,146 @@ export class RenderService {
           const normalizedPath = filePath.replace(/\\/g, "/");
           if (normalizedPath.startsWith(normalizedBase + "/")) {
             filePath = normalizedPath.slice(normalizedBase.length + 1);
+            this.log("inlineImages: stripped vault base, filePath now:", filePath);
           } else {
+            this.logWarn("inlineImages: file outside vault, skipping:", filePath, "vaultBasePath:", vaultBasePath);
+            skippedFiles.push(filePath);
             return; // file outside vault — can't read via vault API
           }
         }
 
         // Guard against unresolved absolute paths
         if (/^[A-Za-z]:[/\\]/.test(filePath) || filePath.startsWith("/")) {
+          this.logWarn("inlineImages: unresolved absolute path, skipping:", filePath);
+          skippedFiles.push(filePath);
           return;
         }
 
         const file = this.app.vault.getAbstractFileByPath(filePath);
-        if (!file || !(file instanceof TFile)) return;
+        if (!file || !(file instanceof TFile)) {
+          this.logWarn("inlineImages: getAbstractFileByPath returned null for:", filePath, "- trying adapter fallback");
+          // Fallback: read directly via adapter (bypasses vault metadata check)
+          try {
+            const exists = await this.app.vault.adapter.exists(filePath);
+            if (exists) {
+              const arrayBuffer = await this.app.vault.adapter.readBinary(filePath);
+              const base64 = this.arrayBufferToBase64(arrayBuffer);
+              const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
+              const mimeType = this.getMimeType(ext);
+              urlToDataUri.set(appUrl, `data:${mimeType};base64,${base64}`);
+              this.log("inlineImages: adapter fallback succeeded for:", filePath);
+            } else {
+              this.logWarn("inlineImages: file not found via adapter either:", filePath);
+              skippedFiles.push(filePath);
+            }
+          } catch (adapterErr) {
+            const adapterMsg = adapterErr instanceof Error ? adapterErr.message : String(adapterErr);
+            this.logWarn("inlineImages: adapter fallback also failed for", filePath, ":", adapterMsg);
+            skippedFiles.push(filePath);
+          }
+          return;
+        }
 
         const arrayBuffer = await this.app.vault.readBinary(file);
         const base64 = this.arrayBufferToBase64(arrayBuffer);
         const mimeType = this.getMimeType(file.extension);
         urlToDataUri.set(appUrl, `data:${mimeType};base64,${base64}`);
-      } catch {
-        // Silently skip images that can't be processed
+        this.log("inlineImages: successfully inlined:", filePath, "(", base64.length, "chars )");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logWarn("inlineImages: error processing", appUrl, ":", msg);
+        skippedFiles.push(appUrl);
       }
     }));
 
-    if (urlToDataUri.size === 0) return html;
+    if (urlToDataUri.size === 0) {
+      this.logWarn("inlineImages: FAILED to inline any images — returning HTML with", appUrls.length, "unresolved app:// URLs. Skipped:", skippedFiles);
+      return html;
+    }
+
+    this.log("inlineImages: successfully inlined", urlToDataUri.size, "of", uniqueUrls.length, "images");
 
     // Apply all replacements
     let result = html;
     for (const [original, dataUri] of urlToDataUri) {
       result = result.split(original).join(dataUri);
+    }
+    return result;
+  }
+
+  /**
+   * Replace app://obsidian.md URLs in HTML with absolute filesystem paths.
+   * Used when inlineImages is false, so tools can still load images from disk.
+   */
+  private appUrlsToFilePaths(html: string): string {
+    const imgRegex = /<img[^>]+src="(app:\/\/[^"]+)"[^>]*>/gi;
+    const matches: string[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = imgRegex.exec(html)) !== null) {
+      matches.push(m[1]);
+    }
+    if (matches.length === 0) {
+      this.log("appUrlsToFilePaths: no app:// URLs found, returning unchanged");
+      return html;
+    }
+    this.log("appUrlsToFilePaths: found", matches.length, "app:// URLs");
+
+    const vaultAdapter = this.app.vault.adapter as { getFullPath?: () => string; basePath?: string };
+    const vaultBasePath: string = vaultAdapter.getFullPath?.() ?? vaultAdapter.basePath ?? "";
+    if (!vaultBasePath) {
+      this.logWarn("appUrlsToFilePaths: vaultBasePath is empty — cannot convert app:// URLs to filesystem paths. Returning HTML with", matches.length, "unresolved app:// URLs. The browser will fail to load these images.");
+      return html;
+    }
+    this.log("appUrlsToFilePaths: vaultBasePath=", vaultBasePath);
+
+    const urlToPath = new Map<string, string>();
+    for (const appUrl of [...new Set(matches)]) {
+      try {
+        const parsed = new URL(appUrl);
+        // Guard: pathname could be undefined in Electron's app:// protocol handling
+        if (!parsed.pathname) {
+          this.logWarn("appUrlsToFilePaths: parsed URL pathname is empty/undefined for:", appUrl);
+          continue;
+        }
+        let filePath = decodeURIComponent(parsed.pathname).replace(/^[/\\]/, "");
+        this.log("appUrlsToFilePaths: parsed URL:", appUrl, "→ filePath:", filePath);
+
+        // Windows absolute path → strip vault base
+        if (/^[A-Za-z]:[/\\]/.test(filePath) && vaultBasePath) {
+          const normalizedBase = vaultBasePath.replace(/\\/g, "/").replace(/\/+$/, "");
+          const normalizedPath = filePath.replace(/\\/g, "/");
+          if (normalizedPath.startsWith(normalizedBase + "/")) {
+            filePath = normalizedPath.slice(normalizedBase.length + 1);
+            this.log("appUrlsToFilePaths: stripped vault base, filePath now:", filePath);
+          } else {
+            this.logWarn("appUrlsToFilePaths: file outside vault, skipping:", filePath);
+            continue; // outside vault, can't resolve
+          }
+        }
+
+        // Skip unresolved absolute / drive paths
+        if (/^[A-Za-z]:[/\\]/.test(filePath) || filePath.startsWith("/")) {
+          this.logWarn("appUrlsToFilePaths: unresolved absolute path, skipping:", filePath);
+          continue;
+        }
+
+        const absPath = vaultBasePath.replace(/\\/g, "/").replace(/\/+$/, "") + "/" + filePath;
+        urlToPath.set(appUrl, absPath);
+        this.log("appUrlsToFilePaths: mapped", appUrl, "→", absPath);
+      } catch {
+        // skip malformed URLs
+      }
+    }
+
+    if (urlToPath.size === 0) {
+      this.logWarn("appUrlsToFilePaths: FAILED to resolve any app:// URLs — returning HTML with", matches.length, "unresolved URLs");
+      return html;
+    }
+
+    this.log("appUrlsToFilePaths: resolved", urlToPath.size, "of", matches.length, "URLs");
+    let result = html;
+    for (const [original, absPath] of urlToPath) {
+      result = result.split(`"${original}"`).join(`"${absPath}"`);
     }
     return result;
   }

@@ -38,13 +38,13 @@ export class ApiServer {
   start(port?: number): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       if (this.server?.listening) {
-        console.log("[Render API] ApiServer.start() called but already listening");
+        this.plugin.debugLog("[Render API] ApiServer.start() called but already listening");
         resolve();
         return;
       }
 
       this.port = port ?? this.plugin.settings.serverPort;
-      console.log("[Render API] ApiServer creating HTTP server on port", this.port);
+      this.plugin.debugLog("[Render API] ApiServer creating HTTP server on port", this.port);
 
       this.server = http.createServer((req, res) => {
         this.handleRequest(req, res).catch(() => {
@@ -53,7 +53,7 @@ export class ApiServer {
       });
 
       this.server.on("error", (err: NodeJS.ErrnoException) => {
-        console.error("[Render API] HTTP server error:", err.code, err.message);
+        this.plugin.debugLog("[Render API] HTTP server error: " + err.code + " " + err.message);
         if (err.code === "EADDRINUSE") {
           this.server = null;
           reject(new Error(`Port ${this.port} is in use`));
@@ -67,8 +67,8 @@ export class ApiServer {
         if (addr && typeof addr === "object") {
           this.port = addr.port;
         }
-        console.log("[Render API] HTTP server listening on 0.0.0.0:" + this.port);
-        this.plugin.debugLog(`[Render API] Server started on port ${this.port}`);
+        this.plugin.debugLog("[Render API] HTTP server listening on 0.0.0.0:" + this.port);
+        this.plugin.debugLog("[Render API] Server started on port " + this.port);
         resolve();
       });
     });
@@ -192,8 +192,12 @@ export class ApiServer {
     const renderService = new RenderService(
       this.plugin.app,
       this.plugin._component,
+      this.plugin.settings.debugLogEnabled,
     );
-    const result = await renderService.render(renderReq);
+    const result = await renderService.render({
+      ...renderReq,
+      inlineImages: renderReq.inlineImages ?? this.plugin.settings.inlineImages,
+    });
     this.sendJson(res, result.success ? 200 : 400, toJsonObject(result));
   }
 
@@ -214,6 +218,7 @@ export class ApiServer {
     const renderService = new RenderService(
       this.plugin.app,
       this.plugin._component,
+      this.plugin.settings.debugLogEnabled,
     );
     const result = await renderService.render({
       query: parsed.query,
@@ -230,18 +235,22 @@ export class ApiServer {
   ): Promise<void> {
     let filePath: string;
     let format: "html" | "text" | "json" | undefined;
+    let inlineImages: boolean | undefined;
 
     if (req.method === "GET") {
       filePath = url.searchParams.get("path") ?? "";
       const f = url.searchParams.get("format");
       format = (f === "html" || f === "text" || f === "json") ? f : undefined;
+      const ii = url.searchParams.get("inlineImages");
+      inlineImages = ii !== null ? ii === "true" : undefined;
     } else {
       const body = await this.readBody(req);
       try {
-        const parsed = JSON.parse(body) as { filePath?: string; format?: string };
+        const parsed = JSON.parse(body) as { filePath?: string; format?: string; inlineImages?: boolean };
         filePath = parsed.filePath ?? "";
         const f = parsed.format;
         format = (f === "html" || f === "text" || f === "json") ? f : undefined;
+        inlineImages = parsed.inlineImages;
       } catch {
         this.sendJson(res, 400, { success: false, error: "Invalid JSON body" });
         return;
@@ -257,8 +266,9 @@ export class ApiServer {
     const renderService = new RenderService(
       this.plugin.app,
       this.plugin._component,
+      this.plugin.settings.debugLogEnabled,
     );
-    const result = await renderService.render({ filePath, format });
+    const result = await renderService.render({ filePath, format, inlineImages: inlineImages ?? this.plugin.settings.inlineImages });
     this.sendJson(res, result.success ? 200 : 400, toJsonObject(result));
   }
 
@@ -351,6 +361,9 @@ export class ApiServer {
       return;
     }
 
+    // Debug: log incoming JSON-RPC request
+    this.plugin.debugLog("[Render API] handleMcpStreamableHttp request:", JSON.stringify(jsonRpcReq));
+
     // Notifications (no id) get empty 202 — no response expected
     if (jsonRpcReq.id === undefined) {
       res.writeHead(202);
@@ -382,7 +395,10 @@ export class ApiServer {
     const renderService = new RenderService(
       this.plugin.app,
       this.plugin._component,
+      this.plugin.settings.debugLogEnabled,
     );
+
+    const defaultInlineImages = this.plugin.settings.inlineImages;
 
     const handlerMap: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
       health: async () => {
@@ -402,14 +418,21 @@ export class ApiServer {
           content: String(args_.content ?? ""),
           sourcePath: args_.sourcePath ? String(args_.sourcePath) : undefined,
           format: (args_.format as "html" | "text" | "json") ?? "html",
+          inlineImages: args_.inlineImages !== undefined ? args_.inlineImages === true : defaultInlineImages,
         });
         return result;
       },
       render_file: async (args_) => {
-        const result = await renderService.render({
+        // Debug: log incoming args
+        (this.plugin as RenderApiPlugin).debugLog("[Render API] render_file handler called with args_:", JSON.stringify(args_));
+        const renderReq = {
           filePath: String(args_.filePath ?? ""),
           format: (args_.format as "html" | "text" | "json") ?? "html",
-        });
+          inlineImages: args_.inlineImages !== undefined ? args_.inlineImages === true : defaultInlineImages,
+        };
+        (this.plugin as RenderApiPlugin).debugLog("[Render API] render_file constructed request:", JSON.stringify(renderReq));
+        const result = await renderService.render(renderReq);
+        (this.plugin as RenderApiPlugin).debugLog("[Render API] render_file result:", JSON.stringify(result));
         return result;
       },
       dataview_query: async (args_) => {

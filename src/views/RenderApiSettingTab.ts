@@ -186,6 +186,32 @@ export class RenderApiSettingTab extends PluginSettingTab {
           }),
       );
 
+    // Inline Images
+    new Setting(containerEl)
+      .setName("Inline images")
+      .setDesc("Convert images to base64 data uris in rendered HTML. Disable for faster responses without image data.")
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.inlineImages)
+          .onChange(async (value) => {
+            this.plugin.settings.inlineImages = value;
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    // Debug Log
+    new Setting(containerEl)
+      .setName("Debug logging")
+      .setDesc("Enable verbose debug logs in Obsidian Developer Console (Ctrl+Shift+I) to troubleshoot rendering issues.")
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.debugLogEnabled)
+          .onChange(async (value) => {
+            this.plugin.settings.debugLogEnabled = value;
+            await this.plugin.saveSettings();
+          }),
+      );
+
     // ── MCP server section ──
     new Setting(containerEl).setName("Mcp server").setHeading();
 

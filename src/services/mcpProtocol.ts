@@ -69,6 +69,7 @@ export const TOOL_METAS: ToolMeta[] = [
         content: { type: "string", description: "Markdown content to render" },
         sourcePath: { type: "string", description: "Optional vault-relative file path for resolving relative links/images in content (e.g. 'Daily/note.md')" },
         format: { type: "string", enum: ["html", "text", "json"], description: "Output format (default: html)" },
+        inlineImages: { type: "boolean", description: "Inline images as base64 data URIs (default: false, controlled by plugin settings). Set true to inline as base64." },
       },
       required: ["content"],
     },
@@ -81,6 +82,7 @@ export const TOOL_METAS: ToolMeta[] = [
       properties: {
         filePath: { type: "string", description: "Path to the file in the vault (e.g. 'Daily/2026-06-27.md')" },
         format: { type: "string", enum: ["html", "text", "json"], description: "Output format (default: html)" },
+        inlineImages: { type: "boolean", description: "Inline images as base64 data URIs (default: false, controlled by plugin settings). Set true to inline as base64." },
       },
       required: ["filePath"],
     },
@@ -123,11 +125,13 @@ export function toolArgsToRenderRequest(
         content: String(args.content ?? ""),
         sourcePath: args.sourcePath ? String(args.sourcePath) : undefined,
         format: (args.format as "html" | "text" | "json") ?? "html",
+        inlineImages: args.inlineImages === true,
       };
     case "render_file":
       return {
         filePath: String(args.filePath ?? ""),
         format: (args.format as "html" | "text" | "json") ?? "html",
+        inlineImages: args.inlineImages === true,
       };
     case "dataview_query":
       return {

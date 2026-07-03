@@ -18,7 +18,7 @@ export default class RenderApiPlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
-    console.log("[Render API] Plugin loaded, settings:", this.settings);
+    this.debugLog("[Render API] Plugin loaded, settings:", this.settings);
 
     // Write mcp-server.js to disk so MCP stdio works for marketplace users
     // Only needed in stdio mode (SSE mode embeds MCP directly in apiService)
@@ -49,19 +49,17 @@ export default class RenderApiPlugin extends Plugin {
     });
 
     this.addSettingTab(new RenderApiSettingTab(this.app, this));
-    console.log("[Render API] Setting tab registered");
+    this.debugLog("[Render API] Setting tab registered");
 
     if (this.settings.enableServerOnStart) {
-      console.log("[Render API] enableServerOnStart=true, waiting for layout ready...");
+      this.debugLog("[Render API] enableServerOnStart=true, waiting for layout ready...");
       this.app.workspace.onLayoutReady(() => {
-        console.log("[Render API] Layout ready, starting server...");
+        this.debugLog("[Render API] Layout ready, starting server...");
         void this.startApiServer();
       });
     } else {
-      console.log("[Render API] enableServerOnStart=false, server will not start automatically");
+      this.debugLog("[Render API] enableServerOnStart=false, server will not start automatically");
     }
-
-    this.debugLog("[Render API] Plugin loaded");
   }
 
   onunload(): void {
@@ -91,10 +89,10 @@ export default class RenderApiPlugin extends Plugin {
         if (current === MCP_SERVER_CODE) return;
       }
       await adapter.write(targetPath, MCP_SERVER_CODE);
-      console.log("[Render API] mcp-server.js written to", targetPath);
+      this.debugLog("[Render API] mcp-server.js written to", targetPath);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn("[Render API] Failed to write mcp-server.js:", msg);
+      this.debugLog("[Render API] Failed to write mcp-server.js:", msg);
     }
   }
 
@@ -104,22 +102,21 @@ export default class RenderApiPlugin extends Plugin {
 
   async startApiServer(): Promise<void> {
     if (this.apiServer?.isRunning) {
-      console.log("[Render API] Server already running at", this.apiServer.address);
+      this.debugLog("[Render API] Server already running at", this.apiServer.address);
       new Notice(`Render API 已在 ${this.apiServer.address} 运行`);
       return;
     }
 
-    console.log("[Render API] Creating ApiServer instance...");
+    this.debugLog("[Render API] Creating ApiServer instance...");
     try {
       this.apiServer = new ApiServer(this);
-      console.log("[Render API] Calling apiServer.start() on port", this.settings.serverPort);
+      this.debugLog("[Render API] Calling apiServer.start() on port", this.settings.serverPort);
       await this.apiServer.start(this.settings.serverPort);
-      console.log("[Render API] Server started successfully at", this.apiServer.address);
+      this.debugLog("[Render API] Server started successfully at", this.apiServer.address);
       new Notice(`Render API 服务已启动 → ${this.apiServer.address}`);
-      this.debugLog(`[Render API] Server started on port ${this.settings.serverPort}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error("[Render API] Failed to start server:", err);
+      this.debugLog("[Render API] Failed to start server:", err);
       if (msg.includes("in use")) {
         new Notice(t("server.portUnavailable", this.settings.language).replace("{port}", String(this.settings.serverPort)));
       } else {
@@ -137,10 +134,11 @@ export default class RenderApiPlugin extends Plugin {
   }
 
   getRenderService(): RenderService {
-    return new RenderService(this.app, this._component);
+    return new RenderService(this.app, this._component, this.settings.debugLogEnabled);
   }
 
   debugLog(message: string, details?: unknown): void {
+    if (!this.settings?.debugLogEnabled) return;
     if (details === undefined) {
       console.debug(message);
     } else {

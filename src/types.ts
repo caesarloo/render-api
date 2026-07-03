@@ -12,6 +12,10 @@ export interface RenderApiSettings {
   corsOrigin: string; // empty = allow all
   language: "zh" | "en";
   mcpTransport: McpTransport; // "stdio" (default) or "sse"
+  /** Whether to inline app:// images as base64 data URIs by default (default: false). Per-request inlineImages overrides this. */
+  inlineImages: boolean;
+  /** Enable verbose debug logging to Obsidian Developer Console (default: false). */
+  debugLogEnabled: boolean;
 }
 
 export interface RenderResult {
@@ -36,6 +40,8 @@ export interface RenderRequest {
   code?: string;
   /** Output format: "html" (default) | "text" | "json" */
   format?: "html" | "text" | "json";
+  /** Whether to inline app:// images as base64 data URIs (default: false, controlled by settings.inlineImages. Set true to inline, false to output filesystem paths for tools). */
+  inlineImages?: boolean;
 }
 
 export interface RenderApiPlugin extends Plugin {
@@ -58,4 +64,7 @@ export const DEFAULT_SETTINGS: RenderApiSettings = {
   corsOrigin: "",
   language: "zh",
   mcpTransport: "stdio",
+  /** Whether to inline app:// images as base64 data URIs globally. false = output filesystem paths (better for MCP tools). Per-request inlineImages overrides this. */
+  inlineImages: false,
+  debugLogEnabled: false,
 };

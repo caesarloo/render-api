@@ -170,9 +170,9 @@ const httpTools: ToolDefinition[] = TOOL_METAS.map((meta: ToolMeta) => {
   const handlerMap: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
     health: async () => await apiGet("/health"),
     render_markdown: async (args_) =>
-      await apiPost("/render", { content: args_.content, format: args_.format ?? "html" }),
+      await apiPost("/render", { content: args_.content, format: args_.format ?? "html", inlineImages: args_.inlineImages }),
     render_file: async (args_) =>
-      await apiPost("/render", { filePath: args_.filePath, format: args_.format ?? "html" }),
+      await apiPost("/render", { filePath: args_.filePath, format: args_.format ?? "html", inlineImages: args_.inlineImages }),
     dataview_query: async (args_) =>
       await apiPost("/render/dataview", { query: args_.query, format: args_.format ?? "json" }),
     dataviewjs: async (args_) =>
