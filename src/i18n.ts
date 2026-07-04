@@ -9,6 +9,8 @@ const strings: Record<string, Record<Lang, string>> = {
   "setting.apiKey": { zh: "API 密钥", en: "API Key" },
   "setting.apiKey.desc": { zh: "留空则无需认证。设置后请求需带 X-API-Key 头", en: "Leave empty for no auth. When set, requests need X-API-Key header" },
   "setting.apiKey.generate": { zh: "生成", en: "Generate" },
+  "setting.apiKey.generate.desc": { zh: "生成 64 位随机十六进制密钥并自动填入", en: "Generate a random 64-character hex key and fill it in" },
+  "setting.apiKey.autoGenerate": { zh: "自动生成密钥", en: "Auto Generate Key" },
   "setting.language": { zh: "界面语言", en: "Language" },
   "setting.language.desc": { zh: "插件界面语言（默认跟随 Obsidian 系统语言）", en: "Plugin UI language (defaults to Obsidian system language)" },
   "group.server": { zh: "服务器", en: "Server" },

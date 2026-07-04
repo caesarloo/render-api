@@ -222,6 +222,10 @@ export class RenderApiSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           }),
       )
+      ;
+    new Setting(containerEl)
+      .setName(this.tt("setting.apiKey.autoGenerate"))
+      .setDesc(this.tt("setting.apiKey.generate.desc"))
       .addButton((btn) =>
         btn
           .setButtonText(this.tt("setting.apiKey.generate"))
