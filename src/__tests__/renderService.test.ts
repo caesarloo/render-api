@@ -298,7 +298,7 @@ describe('RenderService', () => {
         'Hello ![[image.png]] world',
         'note.md',
       );
-      expect(result).toContain('app://obsidian.md/');
+      expect(result).toContain('file:///');
       expect(result).toContain('image.png');
       expect(result).not.toContain('![');
     });
