@@ -235,15 +235,7 @@ export class RenderApiSettingTab extends PluginSettingTab {
             this.renderSettings(containerEl);
           }),
       )
-      .addButton((btn) =>
-        btn
-          .setButtonText(this.tt("setting.apiKey.clear"))
-          .onClick(async () => {
-            this.plugin.settings.apiKey = "";
-            await this.plugin.saveSettings();
-            this.renderSettings(containerEl);
-          }),
-      );
+      ;
 
     // Transport mode
     new Setting(containerEl)
