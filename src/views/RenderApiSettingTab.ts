@@ -469,7 +469,7 @@ export class RenderApiSettingTab extends PluginSettingTab {
         .setDesc(this.tt("setting.debugLogFile.desc") + this.defHint("debugLogFile"))
         .addText((text) =>
           text
-            .setPlaceholder(".obsidian/plugins/render-api/debug.md")
+            .setPlaceholder(`${this.plugin.app.vault.configDir}/plugins/render-api/debug.md`)
             .setValue(this.plugin.settings.debugLogFile)
             .onChange(async (value) => {
               this.plugin.settings.debugLogFile = value;

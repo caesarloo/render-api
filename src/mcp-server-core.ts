@@ -108,7 +108,9 @@ function apiPost(path: string, body: unknown): Promise<unknown> {
 /** Check if the Render API is reachable on a given port. */
 function checkPort(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(`http://${host}:${port}/health`, { timeout: 2_000 }, (res) => {
+    const headers: Record<string, string> = {};
+    if (API_KEY) headers["X-API-Key"] = API_KEY;
+    const req = http.get(`http://${host}:${port}/health`, { timeout: 2_000, headers }, (res) => {
       let chunks = "";
       res.on("data", (chunk: string) => (chunks += chunk));
       res.on("end", () => {
@@ -200,8 +202,19 @@ const httpTools: ToolDefinition[] = TOOL_METAS.map((meta: ToolMeta) => {
   };
 });
 
+// ---- Pending request tracking (stdio graceful shutdown) ----
+const pending = new Set<string | number>();
+let stdinClosed = false;
+
 const stdioWriter: TransportWriter = (response: JsonRpcResponse) => {
   process.stdout.write(JSON.stringify(response) + "\n");
+  if (response.id !== undefined) {
+    pending.delete(response.id);
+  }
+  // Safe to exit once stdin is closed and all responses are sent
+  if (stdinClosed && pending.size === 0) {
+    process.exit(0);
+  }
 };
 
 // ---- Main ----
@@ -244,6 +257,11 @@ export async function startMcpServer(): Promise<void> {
     if (!trimmed) return;
     try {
       const req = JSON.parse(trimmed) as JsonRpcRequest;
+      // Register pending for requests with an id so the process
+      // doesn't exit before the async HTTP response is written
+      if (req.id !== undefined) {
+        pending.add(req.id);
+      }
       handleMcpRequest(req, { tools: httpTools }, stdioWriter);
     } catch {
       process.stderr.write(`[render-api-mcp] Failed to parse request: ${trimmed}\n`);
@@ -251,7 +269,11 @@ export async function startMcpServer(): Promise<void> {
   });
 
   rl.on("close", () => {
-    process.exit(0);
+    stdinClosed = true;
+    if (pending.size === 0) {
+      process.exit(0);
+    }
+    // Defer exit — wait for pending async responses
   });
 }
 

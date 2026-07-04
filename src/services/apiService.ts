@@ -357,15 +357,15 @@ export class ApiServer {
     if (pluginId === "others") {
       const ids = Object.keys(plugins.plugins).filter((id) => id !== this.plugin.manifest.id);
       ids.forEach((id) => {
-        try { plugins.disablePlugin(id); } catch {}
-        try { plugins.enablePlugin(id); } catch {}
+        try { plugins.disablePlugin(id); } catch { /* ignore — plugin may already be disabled */ }
+        try { plugins.enablePlugin(id); } catch { /* ignore — plugin may already be enabled */ }
       });
       this.sendJson(res, 200, { success: true, message: `Reloaded ${ids.length} plugin(s)` });
     } else {
       const target = pluginId || this.plugin.manifest.id;
-      setTimeout(() => {
+      window.setTimeout(() => {
         plugins.disablePlugin(target);
-        setTimeout(() => plugins.enablePlugin(target), 200);
+        window.setTimeout(() => plugins.enablePlugin(target), 200);
       }, 100);
       this.sendJson(res, 200, { success: true, message: `Reloading plugin: ${target}...` });
     }
@@ -524,15 +524,15 @@ export class ApiServer {
       },
       render_file: async (args_) => {
         // Debug: log incoming args
-        (this.plugin as RenderApiPlugin).debugLog("[Render API] render_file handler called with args_:", JSON.stringify(args_));
+        this.plugin.debugLog("[Render API] render_file handler called with args_:", JSON.stringify(args_));
         const renderReq = {
           filePath: String(args_.filePath ?? ""),
           format: (args_.format as "html" | "text" | "json") ?? "html",
           inlineImages: args_.inlineImages !== undefined ? args_.inlineImages === true : defaultInlineImages,
         };
-        (this.plugin as RenderApiPlugin).debugLog("[Render API] render_file constructed request:", JSON.stringify(renderReq));
+        this.plugin.debugLog("[Render API] render_file constructed request:", JSON.stringify(renderReq));
         const result = await renderService.render(renderReq);
-        (this.plugin as RenderApiPlugin).debugLog("[Render API] render_file result:", JSON.stringify(result));
+        this.plugin.debugLog("[Render API] render_file result:", JSON.stringify(result));
         return result;
       },
       dataview_query: async (args_) => {
@@ -560,17 +560,17 @@ export class ApiServer {
           const ids = Object.keys(plugins.plugins).filter((id) => id !== this.plugin.manifest.id);
           this.plugin.debugLog(`[Render API] reload_plugin all: ${ids.length} plugins`);
           ids.forEach((id) => {
-            try { plugins.disablePlugin(id); } catch {}
-            try { plugins.enablePlugin(id); } catch {}
+            try { plugins.disablePlugin(id); } catch { /* ignore — plugin may already be disabled */ }
+            try { plugins.enablePlugin(id); } catch { /* ignore — plugin may already be enabled */ }
           });
           return { success: true, message: `Reloaded ${ids.length} plugin(s)` };
         }
         const pluginId = raw || this.plugin.manifest.id;
         const msg = `Reloading plugin: ${pluginId}...`;
         this.plugin.debugLog(`[Render API] reload_plugin called for: ${pluginId}`);
-        setTimeout(() => {
+        window.setTimeout(() => {
           plugins.disablePlugin(pluginId);
-          setTimeout(() => {
+          window.setTimeout(() => {
             plugins.enablePlugin(pluginId);
             this.plugin.debugLog(`[Render API] reload_plugin completed for: ${pluginId}`);
           }, 200);

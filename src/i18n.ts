@@ -82,7 +82,8 @@ export function t(key: string, lang: Lang = "zh"): string {
 
 export function detectLanguage(): Lang {
   try {
-    const docLang = document.documentElement.lang?.toLowerCase() ?? "";
+    const doc = (globalThis as { activeDocument?: Document })?.activeDocument ?? document;
+    const docLang = doc.documentElement.lang?.toLowerCase() ?? "";
     if (docLang.startsWith("zh")) return "zh";
     // Check moment locale as fallback
     const momentLang = typeof window !== "undefined" ? ((window as unknown as Record<string, unknown>).moment as { locale?: () => string })?.locale?.() : undefined;
