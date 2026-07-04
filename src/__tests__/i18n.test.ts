@@ -35,13 +35,11 @@ describe('i18n', () => {
 
     it('returns correct setting labels in Chinese', () => {
       expect(t('setting.serverPort', 'zh')).toBe('服务器端口');
-      expect(t('setting.enableDataview', 'zh')).toBe('启用 Dataview 渲染');
       expect(t('setting.apiKey', 'zh')).toBe('API 密钥');
     });
 
     it('returns correct setting labels in English', () => {
       expect(t('setting.serverPort', 'en')).toBe('Server Port');
-      expect(t('setting.enableDataview', 'en')).toBe('Enable Dataview Rendering');
     });
   });
 });

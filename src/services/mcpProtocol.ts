@@ -111,6 +111,16 @@ export const TOOL_METAS: ToolMeta[] = [
       required: ["code"],
     },
   },
+  {
+    name: "reload_plugin",
+    description: "Reload an Obsidian plugin. Pass a pluginId to reload a specific plugin, \"others\" to reload all other plugins, or omit to reload render-api itself.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pluginId: { type: "string", description: "Plugin ID to reload (e.g. 'obsidian-dataview'). Use 'others' to reload all other plugins. Omit to reload render-api itself." },
+      },
+    },
+  },
 ];
 
 // ---- Convenience: build a RenderRequest from tool args ----

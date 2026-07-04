@@ -2,20 +2,24 @@ import type { Plugin } from "obsidian";
 import type { ApiServer } from "./services/apiService";
 
 export type McpTransport = "stdio" | "sse" | "streamable-http";
+export type Lang = "zh" | "en";
 
 export interface RenderApiSettings {
   serverPort: number;
   enableServerOnStart: boolean;
-  enableDataview: boolean;
-  enableMarkdownRender: boolean;
   apiKey: string; // empty = no auth
-  corsOrigin: string; // empty = allow all
   language: "zh" | "en";
   mcpTransport: McpTransport; // "stdio" (default) or "sse"
   /** Whether to inline app:// images as base64 data URIs by default (default: false). Per-request inlineImages overrides this. */
   inlineImages: boolean;
   /** Enable verbose debug logging to Obsidian Developer Console (default: false). */
   debugLogEnabled: boolean;
+  /** Vault-relative path for debug log output as .md file (empty = no file logging). e.g. ".obsidian/plugins/render-api/debug.md" */
+  debugLogFile: string;
+  /** Enable the reload_plugin MCP tool (default: false). When disabled, the tool is hidden from tools/list. */
+  enableMcpReloadPlugin: boolean;
+  /** Enable the POST /settings endpoint for remote configuration (default: true). */
+  enableSettingsEndpoint: boolean;
 }
 
 export interface RenderResult {
@@ -58,13 +62,16 @@ export const VIEW_TYPE_RENDER_API = "render-api-panel";
 export const DEFAULT_SETTINGS: RenderApiSettings = {
   serverPort: 27123,
   enableServerOnStart: false,
-  enableDataview: true,
-  enableMarkdownRender: true,
   apiKey: "",
-  corsOrigin: "",
   language: "zh",
   mcpTransport: "stdio",
   /** Whether to inline app:// images as base64 data URIs globally. false = output filesystem paths (better for MCP tools). Per-request inlineImages overrides this. */
   inlineImages: false,
   debugLogEnabled: false,
+  /** Vault-relative path for debug log output as .md file. Empty = disabled. */
+  debugLogFile: "",
+  /** Whether to show the reload_plugin MCP tool (disabled by default for safety). */
+  enableMcpReloadPlugin: false,
+  /** Enable remote configuration via POST /settings (disabled by default for safety). */
+  enableSettingsEndpoint: false,
 };

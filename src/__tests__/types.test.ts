@@ -6,10 +6,7 @@ describe('types', () => {
     it('has correct default values', () => {
       expect(DEFAULT_SETTINGS.serverPort).toBe(27123);
       expect(DEFAULT_SETTINGS.enableServerOnStart).toBe(false);
-      expect(DEFAULT_SETTINGS.enableDataview).toBe(true);
-      expect(DEFAULT_SETTINGS.enableMarkdownRender).toBe(true);
       expect(DEFAULT_SETTINGS.apiKey).toBe('');
-      expect(DEFAULT_SETTINGS.corsOrigin).toBe('');
       expect(DEFAULT_SETTINGS.language).toBe('zh');
     });
   });

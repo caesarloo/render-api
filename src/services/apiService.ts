@@ -137,6 +137,22 @@ export class ApiServer {
       if (path === "/render/file" && (req.method === "GET" || req.method === "POST")) {
         return await this.handleFileRender(req, res, url);
       }
+      // Update settings in real-time (no reload needed)
+      if (path === "/settings" && req.method === "POST") {
+        if (!this.plugin.settings.enableSettingsEndpoint) {
+          this.sendJson(res, 403, { success: false, error: "Settings endpoint is disabled" });
+          return;
+        }
+        return await this.handleUpdateSettings(req, res);
+      }
+      // Reload plugin(s) — same logic as reload_plugin MCP tool
+      if (path === "/reload" && (req.method === "POST" || req.method === "GET")) {
+        if (!this.plugin.settings.enableMcpReloadPlugin) {
+          this.sendJson(res, 403, { success: false, error: "Reload plugin is disabled" });
+          return;
+        }
+        return await this.handleReload(req, res, url);
+      }
       // MCP SSE transport
       if (path === "/mcp" && req.method === "GET") {
         return this.handleMcpSse(res);
@@ -193,6 +209,7 @@ export class ApiServer {
       this.plugin.app,
       this.plugin._component,
       this.plugin.settings.debugLogEnabled,
+      this.plugin.settings.debugLogFile,
     );
     const result = await renderService.render({
       ...renderReq,
@@ -219,6 +236,7 @@ export class ApiServer {
       this.plugin.app,
       this.plugin._component,
       this.plugin.settings.debugLogEnabled,
+      this.plugin.settings.debugLogFile,
     );
     const result = await renderService.render({
       query: parsed.query,
@@ -267,9 +285,90 @@ export class ApiServer {
       this.plugin.app,
       this.plugin._component,
       this.plugin.settings.debugLogEnabled,
+      this.plugin.settings.debugLogFile,
     );
     const result = await renderService.render({ filePath, format, inlineImages: inlineImages ?? this.plugin.settings.inlineImages });
     this.sendJson(res, result.success ? 200 : 400, toJsonObject(result));
+  }
+
+  /**
+   * POST /settings — update plugin settings in real-time (no reload needed).
+   * Accepts partial settings, merges with current, persists via saveSettings().
+   */
+  private async handleUpdateSettings(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    const body = await this.readBody(req);
+    let updates: Record<string, unknown>;
+    try {
+      updates = JSON.parse(body) as Record<string, unknown>;
+    } catch {
+      this.sendJson(res, 400, { success: false, error: "Invalid JSON body" });
+      return;
+    }
+
+    // Merge updates into current settings
+    for (const [key, value] of Object.entries(updates)) {
+      if (key in this.plugin.settings) {
+        (this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
+      }
+    }
+
+    await this.plugin.saveSettings();
+    this.plugin.debugLog("[Render API] Settings updated:", JSON.stringify(updates));
+    this.sendJson(res, 200, {
+      success: true,
+      updated: updates,
+      settings: this.plugin.settings,
+    });
+  }
+
+  /**
+   * GET/POST /reload — reload plugin(s).
+   * ?pluginId=others reloads all other plugins.
+   * ?pluginId=xxx reloads a specific plugin.
+   * Omit to reload render-api itself.
+   */
+  private async handleReload(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    let pluginId: string;
+    if (req.method === "GET") {
+      pluginId = url.searchParams.get("pluginId") ?? "";
+    } else {
+      const body = await this.readBody(req);
+      try {
+        const parsed = JSON.parse(body) as { pluginId?: string };
+        pluginId = parsed.pluginId ?? "";
+      } catch {
+        pluginId = "";
+      }
+    }
+
+    const plugins = (this.plugin.app as unknown as { plugins: Record<string, unknown> }).plugins as unknown as {
+      disablePlugin: (id: string) => boolean;
+      enablePlugin: (id: string) => boolean;
+      plugins: Record<string, { id: string }>;
+    };
+
+    if (pluginId === "others") {
+      const ids = Object.keys(plugins.plugins).filter((id) => id !== this.plugin.manifest.id);
+      ids.forEach((id) => {
+        try { plugins.disablePlugin(id); } catch {}
+        try { plugins.enablePlugin(id); } catch {}
+      });
+      this.sendJson(res, 200, { success: true, message: `Reloaded ${ids.length} plugin(s)` });
+    } else {
+      const target = pluginId || this.plugin.manifest.id;
+      setTimeout(() => {
+        plugins.disablePlugin(target);
+        setTimeout(() => plugins.enablePlugin(target), 200);
+      }, 100);
+      this.sendJson(res, 200, { success: true, message: `Reloading plugin: ${target}...` });
+    }
   }
 
   // ---- MCP SSE Transport ----
@@ -396,6 +495,7 @@ export class ApiServer {
       this.plugin.app,
       this.plugin._component,
       this.plugin.settings.debugLogEnabled,
+      this.plugin.settings.debugLogFile,
     );
 
     const defaultInlineImages = this.plugin.settings.inlineImages;
@@ -449,9 +549,43 @@ export class ApiServer {
         });
         return result;
       },
+      reload_plugin: async (args_) => {
+        const plugins = (this.plugin.app as unknown as { plugins: Record<string, unknown> }).plugins as unknown as {
+          disablePlugin: (id: string) => boolean;
+          enablePlugin: (id: string) => boolean;
+          plugins: Record<string, { id: string; enabled: boolean }>;
+        };
+        const raw = args_.pluginId ? String(args_.pluginId) : "";
+        if (raw === "others") {
+          const ids = Object.keys(plugins.plugins).filter((id) => id !== this.plugin.manifest.id);
+          this.plugin.debugLog(`[Render API] reload_plugin all: ${ids.length} plugins`);
+          ids.forEach((id) => {
+            try { plugins.disablePlugin(id); } catch {}
+            try { plugins.enablePlugin(id); } catch {}
+          });
+          return { success: true, message: `Reloaded ${ids.length} plugin(s)` };
+        }
+        const pluginId = raw || this.plugin.manifest.id;
+        const msg = `Reloading plugin: ${pluginId}...`;
+        this.plugin.debugLog(`[Render API] reload_plugin called for: ${pluginId}`);
+        setTimeout(() => {
+          plugins.disablePlugin(pluginId);
+          setTimeout(() => {
+            plugins.enablePlugin(pluginId);
+            this.plugin.debugLog(`[Render API] reload_plugin completed for: ${pluginId}`);
+          }, 200);
+        }, 100);
+        return { success: true, message: msg };
+      },
     };
 
-    return TOOL_METAS.map((meta) => ({
+    const enabledMetas = TOOL_METAS.filter((meta) => {
+      // Hide reload_plugin from tools/list when disabled in settings
+      if (meta.name === "reload_plugin" && !this.plugin.settings.enableMcpReloadPlugin) return false;
+      return true;
+    });
+
+    return enabledMetas.map((meta) => ({
       ...meta,
       handler: handlerMap[meta.name] ?? (async () => ({ error: "Unknown tool" })),
     }));
@@ -467,7 +601,7 @@ export class ApiServer {
   }
 
   private setCorsHeaders(res: http.ServerResponse): void {
-    const origin = this.plugin.settings.corsOrigin || "*";
+    const origin = "*";
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-API-Key");

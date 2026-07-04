@@ -39,6 +39,9 @@ const CLI_PORT = parseInt(portIdx >= 0 ? args[portIdx + 1] : "27123", 10);
 const hostIdx = args.indexOf("--host");
 const HOST = hostIdx >= 0 ? args[hostIdx + 1] : "127.0.0.1";
 
+// API key from environment (set in Hermes config as env.RENDER_API_KEY)
+const API_KEY = process.env.RENDER_API_KEY ?? "";
+
 // Discovered base URL — updated after port scan
 let activeBaseUrl = `http://${HOST}:${CLI_PORT}`;
 let detectedPort: number | null = null;
@@ -47,31 +50,41 @@ let detectedPort: number | null = null;
 
 function apiGet(path: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    http.get(`${activeBaseUrl}${path}`, { timeout: 5_000 }, (res) => {
-      let chunks = "";
-      res.on("data", (chunk: string) => (chunks += chunk));
-      res.on("end", () => {
-        try {
-          resolve(JSON.parse(chunks));
-        } catch {
-          resolve(chunks);
-        }
-      });
-    }).on("error", (err) => reject(err));
+    const headers: Record<string, string> = {};
+    if (API_KEY) headers["X-API-Key"] = API_KEY;
+    const req = http.request(
+      `${activeBaseUrl}${path}`,
+      { method: "GET", headers, timeout: 5_000 },
+      (res) => {
+        let chunks = "";
+        res.on("data", (chunk: string) => (chunks += chunk));
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(chunks));
+          } catch {
+            resolve(chunks);
+          }
+        });
+      },
+    );
+    req.on("error", (err) => reject(err));
+    req.end();
   });
 }
 
 function apiPost(path: string, body: unknown): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify(body);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "Content-Length": String(Buffer.byteLength(data)),
+    };
+    if (API_KEY) headers["X-API-Key"] = API_KEY;
     const req = http.request(
       `${activeBaseUrl}${path}`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(data),
-        },
+        headers,
         timeout: 30_000,
       },
       (res) => {
@@ -170,13 +183,15 @@ const httpTools: ToolDefinition[] = TOOL_METAS.map((meta: ToolMeta) => {
   const handlerMap: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
     health: async () => await apiGet("/health"),
     render_markdown: async (args_) =>
-      await apiPost("/render", { content: args_.content, format: args_.format ?? "html", inlineImages: args_.inlineImages }),
+      await apiPost("/render", { content: args_.content, sourcePath: args_.sourcePath, format: args_.format ?? "html", inlineImages: args_.inlineImages }),
     render_file: async (args_) =>
       await apiPost("/render", { filePath: args_.filePath, format: args_.format ?? "html", inlineImages: args_.inlineImages }),
     dataview_query: async (args_) =>
       await apiPost("/render/dataview", { query: args_.query, format: args_.format ?? "json" }),
     dataviewjs: async (args_) =>
       await apiPost("/render/dataview", { code: args_.code, format: args_.format ?? "text" }),
+    reload_plugin: async (args_) =>
+      await apiGet(`/reload?pluginId=${encodeURIComponent(String(args_.pluginId ?? ""))}`),
   };
 
   return {

@@ -2,7 +2,7 @@ import { Notice, Plugin } from "obsidian";
 import { ApiServer } from "./services/apiService";
 import { RenderService } from "./services/renderService";
 import { RenderApiSettingTab } from "./views/RenderApiSettingTab";
-import { t } from "./i18n";
+import { t, detectLanguage } from "./i18n";
 import type { RenderApiSettings } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 
@@ -70,6 +70,10 @@ export default class RenderApiPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded: unknown = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    // Auto-detect language from Obsidian if user hasn't explicitly changed it
+    if (this.settings.language === DEFAULT_SETTINGS.language) {
+      this.settings.language = detectLanguage();
+    }
   }
 
   /** Write the embedded MCP server script to the plugin directory on first load. */
@@ -134,7 +138,7 @@ export default class RenderApiPlugin extends Plugin {
   }
 
   getRenderService(): RenderService {
-    return new RenderService(this.app, this._component, this.settings.debugLogEnabled);
+    return new RenderService(this.app, this._component, this.settings.debugLogEnabled, this.settings.debugLogFile);
   }
 
   debugLog(message: string, details?: unknown): void {
