@@ -53,7 +53,7 @@ function createMockApp(dvApi: unknown = null, vaultBasePath = '/mock/vault'): Ap
       adapter,
       getConfig: jest.fn().mockReturnValue(null),
       readBinary: jest.fn(),
-      configDir: '.obsidian',
+      configDir: '.obsidian', // eslint-disable-line obsidianmd/hardcoded-config-path
     } as unknown as App['vault'],
     workspace: {
       getActiveViewOfType: jest.fn(),
@@ -241,7 +241,7 @@ describe('RenderService', () => {
 
   describe('file rendering', () => {
     it('renders file content when file exists', async () => {
-      const { TFile } = require('obsidian');
+      const { TFile } = require('obsidian'); // eslint-disable-line @typescript-eslint/no-require-imports
       const mockFile = new TFile();
       mockFile.path = 'test.md';
       const app = createMockApp();
@@ -268,7 +268,7 @@ describe('RenderService', () => {
     });
 
     it('forwards inlineImages parameter to renderMarkdown', async () => {
-      const { TFile } = require('obsidian');
+      const { TFile } = require('obsidian'); // eslint-disable-line @typescript-eslint/no-require-imports
       const mockFile = new TFile();
       mockFile.path = 'doc.md';
       const app = createMockApp();
