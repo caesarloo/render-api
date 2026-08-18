@@ -76,7 +76,7 @@ export class ApiServer {
 
   /** Stop the HTTP server */
   stop(): Promise<void> {
-    return new Promise<void>((resolve) => {
+    return new Promise((resolve) => {
       // Close all SSE connections
       for (const client of this.sseClients) {
         client.end();
@@ -87,11 +87,44 @@ export class ApiServer {
         resolve();
         return;
       }
-      this.server.close(() => {
-        this.plugin.debugLog("[Render API] Server stopped");
+
+      const server = this.server;
+      let settled = false;
+      let forceTimer = 0;
+      let hardTimer = 0;
+      const done = (): void => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(forceTimer);
+        window.clearTimeout(hardTimer);
         this.server = null;
         resolve();
+      };
+
+      // Graceful close first. Lingering keep-alive / SSE connections can keep
+      // the port busy indefinitely, which breaks plugin reload: the reloaded
+      // instance hits EADDRINUSE and the old server keeps serving stale code.
+      // Force those connections closed after a short grace period.
+      forceTimer = window.setTimeout(() => {
+        try {
+          // Node 18.2+ (Obsidian's Electron ships Node ≥ 20)
+          (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
+        } catch {
+          // ignore — closeAllConnections unavailable on older runtimes
+        }
+      }, 300);
+
+      server.close(() => {
+        this.plugin.debugLog("[Render API] Server stopped");
+        done();
       });
+
+      // Hard timeout so stop() always resolves even if connections linger and
+      // closeAllConnections is unavailable.
+      hardTimer = window.setTimeout(() => {
+        this.plugin.debugLog("[Render API] Server stop timed out, releasing handle");
+        done();
+      }, 3000);
     });
   }
 
@@ -363,9 +396,12 @@ export class ApiServer {
       this.sendJson(res, 200, { success: true, message: `Reloaded ${ids.length} plugin(s)` });
     } else {
       const target = pluginId || this.plugin.manifest.id;
-      window.setTimeout(() => {
+      setTimeout(() => {
         plugins.disablePlugin(target);
-        window.setTimeout(() => plugins.enablePlugin(target), 200);
+        // Give the unloaded instance time to release its HTTP port
+        // (stop() force-closes lingering connections ~300ms in), otherwise
+        // the reloaded instance fails with EADDRINUSE.
+        setTimeout(() => plugins.enablePlugin(target), 800);
       }, 100);
       this.sendJson(res, 200, { success: true, message: `Reloading plugin: ${target}...` });
     }
@@ -636,5 +672,6 @@ function toJsonObject(result: RenderResult): Record<string, unknown> {
     text: result.text ?? null,
     error: result.error ?? null,
     mimeType: result.mimeType ?? null,
+    ...(result.warning ? { warning: result.warning } : {}),
   };
 }

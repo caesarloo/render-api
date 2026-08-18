@@ -527,6 +527,76 @@ describe('RenderService', () => {
       expect(result.text).toContain('Important content');
     });
   });
+
+  // ---- Background window / paused animation frames ----
+
+  describe('waitForPostProcessors under background window', () => {
+    it('completes quickly when animation frames are firing (foreground)', async () => {
+      const service = new RenderService(createMockApp(), mockComponent);
+      const start = Date.now();
+      await (service as any).waitForPostProcessors();
+      expect(Date.now() - start).toBeLessThan(500);
+    });
+
+    it('does not hang when requestAnimationFrame never fires (minimized/occluded window)', async () => {
+      const service = new RenderService(createMockApp(), mockComponent);
+      // Simulate paused frame production: callback is never invoked.
+      // Note: must exclude requestAnimationFrame from fake timers, otherwise
+      // jest's fake rAF fires the callback and bypasses the paused-frames path.
+      jest.useFakeTimers({ doNotFake: ['requestAnimationFrame'] });
+      const rafSpy = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(() => 0);
+      try {
+        const p = (service as any).waitForPostProcessors();
+        // 50 + 250 + 50 + 250 = 600ms of timers; fallback must settle the promise
+        await jest.advanceTimersByTimeAsync(700);
+        await expect(p).resolves.toBeUndefined();
+      } finally {
+        jest.useRealTimers();
+        rafSpy.mockRestore();
+      }
+    });
+
+    it('appends a foreground hint when Tasks blocks are empty under a paused window', async () => {
+      const app = createMockApp();
+      mockRender.mockImplementation(
+        (_app: App, _content: string, el: HTMLElement, _path: string, _component: Component) => {
+          el.innerHTML = '<h2>看板</h2><div class="block-language-tasks"></div>';
+        },
+      );
+      jest.useFakeTimers({ doNotFake: ['requestAnimationFrame'] });
+      const rafSpy = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(() => 0);
+      try {
+        const service = new RenderService(app, mockComponent);
+        const p = service.render({ content: 'test', format: 'text' });
+        await jest.advanceTimersByTimeAsync(700);
+        const result = await p;
+        expect(result.success).toBe(true);
+        // 提示在独立 warning 字段，正文保持纯净
+        expect(result.warning).toContain('激活 Obsidian');
+        expect(result.text).not.toContain('激活 Obsidian');
+      } finally {
+        jest.useRealTimers();
+        rafSpy.mockRestore();
+      }
+    });
+
+    it('does not append a hint when frames fire normally (foreground)', async () => {
+      const app = createMockApp();
+      mockRender.mockImplementation(
+        (_app: App, _content: string, el: HTMLElement, _path: string, _component: Component) => {
+          el.innerHTML = '<h2>看板</h2><div class="block-language-tasks"></div>';
+        },
+      );
+      const service = new RenderService(app, mockComponent);
+      const result = await service.render({ content: 'test', format: 'text' });
+      expect(result.success).toBe(true);
+      expect(result.text).not.toContain('激活 Obsidian');
+    });
+  });
 });
 
 // ================================================================

@@ -56,6 +56,9 @@ export class RenderService {
   /** Cached Obsidian attachment folder path config (e.g. "Attachments", "./Attachments", null for "same folder"). */
   private readonly _attachmentFolder: string | null;
 
+  /** True when animation frames were paused during the last render (minimized/occluded window). */
+  private framesPaused = false;
+
   /**
    * Read Obsidian's `attachmentFolderPath` vault config.
    * Returns null when unset/empty (meaning "same folder as the note").
@@ -321,6 +324,21 @@ export class RenderService {
       let html = el.innerHTML;
       const text = el.textContent ?? "";
 
+      // Background-window warning: when frames were paused (window minimized
+      // or occluded) and some content (e.g. Tasks query blocks) stayed empty,
+      // set a separate meta note (kept out of the rendered content) so the
+      // caller knows to bring Obsidian to the foreground for a full render.
+      let warning = "";
+      if (this.framesPaused) {
+        const emptyTasksBlocks = Array.from(el.querySelectorAll(".block-language-tasks"))
+          .filter((n) => !(n.textContent ?? "").trim());
+        if (emptyTasksBlocks.length > 0) {
+          warning =
+            "⚠️ Obsidian 窗口在后台/最小化，部分内容可能未完整渲染（查询块未完全展开）。请激活 Obsidian 窗口后重新调用以获得完整结果。\n" +
+            "Obsidian is minimized/in the background — some content may not be fully rendered. Activate the window and retry for complete results.";
+        }
+      }
+
       // Step 4: Image processing
       this.log("renderMarkdown step 4: image processing, inlineImages=", inlineImages);
       if (inlineImages === true) {
@@ -365,12 +383,12 @@ export class RenderService {
       }
 
       if (format === "json") {
-        return { success: true, data: { html, text }, mimeType: "application/json" };
+        return { success: true, data: { html, text }, mimeType: "application/json", ...(warning ? { warning } : {}) };
       }
       if (format === "text") {
-        return { success: true, text, mimeType: "text/plain" };
+        return { success: true, text, mimeType: "text/plain", ...(warning ? { warning } : {}) };
       }
-      return { success: true, html, text, mimeType: "text/html" };
+      return { success: true, html, text, mimeType: "text/html", ...(warning ? { warning } : {}) };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return { success: false, error: `Markdown render failed: ${msg}` };
@@ -641,11 +659,53 @@ export class RenderService {
     return (dvPlugin?.api as DataviewAPI) ?? null;
   }
 
+  /**
+   * Wait for Obsidian post-processors (dataview, tasks, etc.) to finish
+   * applying to the just-rendered DOM.
+   *
+   * Each round races requestAnimationFrame against a fixed timeout.
+   * Obsidian runs inside Electron; when the window is minimized or fully
+   * occluded, Chromium pauses frame production and requestAnimationFrame
+   * callbacks never fire — a plain rAF await would hang the render forever
+   * and the HTTP client would time out. Racing rAF against a short timer
+   * keeps foreground behaviour unchanged (rAF wins within ~16ms) while
+   * letting background renders complete.
+   */
   private async waitForPostProcessors(): Promise<void> {
     await new Promise((r) => window.setTimeout(r, 50));
-    await new Promise((r) => window.requestAnimationFrame(r));
+    await this.nextRenderFrameOrTimeout();
     await new Promise((r) => window.setTimeout(r, 50));
-    await new Promise((r) => window.requestAnimationFrame(r));
+    await this.nextRenderFrameOrTimeout();
+  }
+
+  /**
+   * Resolve on the next animation frame, or after a fallback timeout when
+   * frames are paused (minimized/occluded window). Never rejects.
+   */
+  private nextRenderFrameOrTimeout(): Promise<void> {
+    return new Promise((resolve) => {
+      const FALLBACK_MS = 250;
+      let settled = false;
+      let timer = 0;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve();
+      };
+      timer = window.setTimeout(() => {
+        // Frame was not produced in time — the window is minimized/occluded
+        // and Chromium paused rendering. Mark it so callers can warn.
+        this.framesPaused = true;
+        finish();
+      }, FALLBACK_MS);
+      try {
+        window.requestAnimationFrame(finish);
+      } catch {
+        this.framesPaused = true;
+        finish();
+      }
+    });
   }
 
   private dataviewResultToText(result: unknown): string {

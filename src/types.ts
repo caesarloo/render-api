@@ -29,6 +29,14 @@ export interface RenderResult {
   text?: string;
   error?: string;
   mimeType?: string;
+  /**
+   * Optional meta-note separate from the rendered content. Set when the
+   * Obsidian window was in the background (minimized/occluded) and some
+   * content (e.g. Tasks query blocks) could not be fully rendered —
+   * informs the caller that activating the window and retrying yields
+   * complete results.
+   */
+  warning?: string;
 }
 
 export interface RenderRequest {
