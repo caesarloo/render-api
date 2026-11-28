@@ -19,12 +19,12 @@ jest.mock('obsidian', () => ({
   Setting: class MockSetting {
     settingEl = document.createElement('div');
     constructor(public containerEl: HTMLElement) {}
-    setName(n: string) { return this; }
-    setDesc(d: string) { return this; }
+    setName(_n: string) { return this; }
+    setDesc(_d: string) { return this; }
     setHeading() { return this; }
-    addButton(cb: (b: any) => void) { return this; }
-    addToggle(cb: (t: any) => void) { return this; }
-    addText(cb: (t: any) => void) { return this; }
+    addButton(_cb: (b: any) => void) { return this; }
+    addToggle(_cb: (t: any) => void) { return this; }
+    addText(_cb: (t: any) => void) { return this; }
   },
   Notice: class MockNotice {
     constructor(public message: string) {}
@@ -53,7 +53,7 @@ function createMockApp(dvApi: unknown = null, vaultBasePath = '/mock/vault'): Ap
       adapter,
       getConfig: jest.fn().mockReturnValue(null),
       readBinary: jest.fn(),
-      configDir: '.obsidian', // eslint-disable-line obsidianmd/hardcoded-config-path
+      configDir: '.obsidian',
     } as unknown as App['vault'],
     workspace: {
       getActiveViewOfType: jest.fn(),
@@ -241,7 +241,7 @@ describe('RenderService', () => {
 
   describe('file rendering', () => {
     it('renders file content when file exists', async () => {
-      const { TFile } = require('obsidian'); // eslint-disable-line @typescript-eslint/no-require-imports
+      const { TFile } = require('obsidian');
       const mockFile = new TFile();
       mockFile.path = 'test.md';
       const app = createMockApp();
@@ -268,7 +268,7 @@ describe('RenderService', () => {
     });
 
     it('forwards inlineImages parameter to renderMarkdown', async () => {
-      const { TFile } = require('obsidian'); // eslint-disable-line @typescript-eslint/no-require-imports
+      const { TFile } = require('obsidian');
       const mockFile = new TFile();
       mockFile.path = 'doc.md';
       const app = createMockApp();
@@ -394,6 +394,7 @@ describe('RenderService', () => {
       const app = createMockApp();
       ((app.vault as any).getConfig as jest.Mock).mockReturnValue('./Attachments');
       const service = new RenderService(app, mockComponent);
+      expect(service).toBeDefined();
       // Verify getConfig was called during construction
       expect((app.vault as any).getConfig).toHaveBeenCalledWith('attachmentFolderPath');
     });

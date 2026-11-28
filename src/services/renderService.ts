@@ -6,6 +6,7 @@ import {
 } from "obsidian";
 
 import type { RenderResult, RenderRequest } from "src/types";
+import { asString } from "src/stringify";
 
 // MIME type map for image file extensions
 const MIME_TYPES: Record<string, string> = {
@@ -70,7 +71,7 @@ export class RenderService {
       if (typeof getConfig !== "function") return null;
       const raw = getConfig("attachmentFolderPath");
       if (raw == null) return null;
-      const folder = String(raw).trim();
+      const folder = typeof raw === "string" ? raw.trim() : "";
       return folder === "" || folder === "/" ? null : folder;
     } catch {
       return null;
@@ -715,7 +716,7 @@ export class RenderService {
       const rows = r.values as unknown[][];
       const lines = [headers.join("\t")];
       for (const row of rows) {
-        lines.push(row.map((v) => String(v ?? "")).join("\t"));
+        lines.push(row.map((v) => asString(v)).join("\t"));
       }
       return lines.join("\n");
     }

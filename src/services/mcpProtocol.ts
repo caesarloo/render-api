@@ -7,6 +7,7 @@
  */
 
 import type { RenderRequest } from "src/types";
+import { asString } from "src/stringify";
 
 // ---- JSON-RPC types ----
 
@@ -132,25 +133,25 @@ export function toolArgsToRenderRequest(
   switch (toolName) {
     case "render_markdown":
       return {
-        content: String(args.content ?? ""),
-        sourcePath: args.sourcePath ? String(args.sourcePath) : undefined,
+        content: asString(args.content),
+        sourcePath: asString(args.sourcePath) || undefined,
         format: (args.format as "html" | "text" | "json") ?? "html",
         inlineImages: args.inlineImages === true,
       };
     case "render_file":
       return {
-        filePath: String(args.filePath ?? ""),
+        filePath: asString(args.filePath),
         format: (args.format as "html" | "text" | "json") ?? "html",
         inlineImages: args.inlineImages === true,
       };
     case "dataview_query":
       return {
-        query: String(args.query ?? ""),
+        query: asString(args.query),
         format: (args.format as "html" | "text" | "json") ?? "json",
       };
     case "dataviewjs":
       return {
-        code: String(args.code ?? ""),
+        code: asString(args.code),
         format: (args.format as "html" | "text" | "json") ?? "text",
       };
     default:

@@ -31,6 +31,7 @@ import {
   type ToolDefinition,
   type TransportWriter,
 } from "./services/mcpProtocol";
+import { asString } from "./stringify";
 
 // ---- Config ----
 const args = process.argv.slice(2);
@@ -193,7 +194,7 @@ const httpTools: ToolDefinition[] = TOOL_METAS.map((meta: ToolMeta) => {
     dataviewjs: async (args_) =>
       await apiPost("/render/dataview", { code: args_.code, format: args_.format ?? "text" }),
     reload_plugin: async (args_) =>
-      await apiGet(`/reload?pluginId=${encodeURIComponent(String(args_.pluginId ?? ""))}`),
+      await apiGet(`/reload?pluginId=${encodeURIComponent(asString(args_.pluginId))}`),
   };
 
   return {
@@ -236,7 +237,8 @@ export async function startMcpServer(): Promise<void> {
       activeBaseUrl = `http://${host}:${detectedPort}`;
       try {
         const health = await apiGet("/health") as Record<string, unknown>;
-        process.stderr.write(`[render-api-mcp] Connected to Render API v${health.version ?? "unknown"} at ${host}:${detectedPort}\n`);
+        const version = asString(health.version, "unknown");
+        process.stderr.write(`[render-api-mcp] Connected to Render API v${version} at ${host}:${detectedPort}\n`);
       } catch {
         process.stderr.write(`[render-api-mcp] Connected to Render API at ${host}:${detectedPort}\n`);
       }

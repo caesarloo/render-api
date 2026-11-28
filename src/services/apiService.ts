@@ -8,6 +8,7 @@ import {
   type ToolDefinition,
   type TransportWriter,
 } from "./mcpProtocol";
+import { asString } from "../stringify";
 
 type JsonValue = string | number | boolean | null | JsonObject | JsonArray;
 interface JsonObject { [key: string]: JsonValue | undefined }
@@ -551,8 +552,8 @@ export class ApiServer {
       },
       render_markdown: async (args_) => {
         const result = await renderService.render({
-          content: String(args_.content ?? ""),
-          sourcePath: args_.sourcePath ? String(args_.sourcePath) : undefined,
+          content: asString(args_.content),
+          sourcePath: asString(args_.sourcePath) || undefined,
           format: (args_.format as "html" | "text" | "json") ?? "html",
           inlineImages: args_.inlineImages !== undefined ? args_.inlineImages === true : defaultInlineImages,
         });
@@ -562,7 +563,7 @@ export class ApiServer {
         // Debug: log incoming args
         this.plugin.debugLog("[Render API] render_file handler called with args_:", JSON.stringify(args_));
         const renderReq = {
-          filePath: String(args_.filePath ?? ""),
+          filePath: asString(args_.filePath),
           format: (args_.format as "html" | "text" | "json") ?? "html",
           inlineImages: args_.inlineImages !== undefined ? args_.inlineImages === true : defaultInlineImages,
         };
@@ -573,14 +574,14 @@ export class ApiServer {
       },
       dataview_query: async (args_) => {
         const result = await renderService.render({
-          query: String(args_.query ?? ""),
+          query: asString(args_.query),
           format: (args_.format as "html" | "text" | "json") ?? "json",
         });
         return result;
       },
       dataviewjs: async (args_) => {
         const result = await renderService.render({
-          code: String(args_.code ?? ""),
+          code: asString(args_.code),
           format: (args_.format as "html" | "text" | "json") ?? "text",
         });
         return result;
@@ -591,7 +592,7 @@ export class ApiServer {
           enablePlugin: (id: string) => boolean;
           plugins: Record<string, { id: string; enabled: boolean }>;
         };
-        const raw = args_.pluginId ? String(args_.pluginId) : "";
+        const raw = asString(args_.pluginId);
         if (raw === "others") {
           const ids = Object.keys(plugins.plugins).filter((id) => id !== this.plugin.manifest.id);
           this.plugin.debugLog(`[Render API] reload_plugin all: ${ids.length} plugins`);

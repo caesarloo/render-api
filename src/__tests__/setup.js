@@ -10,8 +10,7 @@
  *      Obsidian relies on that and does not call appendChild again.
  */
 // @ts-expect-error - activeDocument is normally provided by Obsidian
-// eslint-disable-next-line obsidianmd/no-global-this
-globalThis.activeDocument = document;
+window.activeDocument = document;
 
 /** Minimal DomElementInfo subset used by this plugin. */
 function applyDomInfo(el, o) {
@@ -40,8 +39,7 @@ function obsidianCreateEl(tag, o) {
   return el;
 }
 
-// eslint-disable-next-line obsidianmd/no-global-this
-const htmlProto = globalThis.HTMLElement.prototype;
+const htmlProto = HTMLElement.prototype;
 htmlProto.createEl = function (tag, o) { return obsidianCreateEl.call(this, tag, o); };
 htmlProto.createDiv = function (o) { return obsidianCreateEl.call(this, 'div', o); };
 htmlProto.createSpan = function (o) { return obsidianCreateEl.call(this, 'span', o); };
