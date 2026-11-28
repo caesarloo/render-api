@@ -12,7 +12,7 @@
     "test": "node node_modules/.bin/jest 2>/dev/null || npx jest"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.3",
+    "@eslint/js": "^10.0.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.2",
     "esbuild": "^0.25.0",
