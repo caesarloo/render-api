@@ -396,12 +396,12 @@ export class ApiServer {
       this.sendJson(res, 200, { success: true, message: `Reloaded ${ids.length} plugin(s)` });
     } else {
       const target = pluginId || this.plugin.manifest.id;
-      setTimeout(() => {
+      window.setTimeout(() => {
         plugins.disablePlugin(target);
         // Give the unloaded instance time to release its HTTP port
         // (stop() force-closes lingering connections ~300ms in), otherwise
         // the reloaded instance fails with EADDRINUSE.
-        setTimeout(() => plugins.enablePlugin(target), 800);
+        window.setTimeout(() => plugins.enablePlugin(target), 800);
       }, 100);
       this.sendJson(res, 200, { success: true, message: `Reloading plugin: ${target}...` });
     }

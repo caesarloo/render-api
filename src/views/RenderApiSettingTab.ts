@@ -40,7 +40,7 @@ export class RenderApiSettingTab extends PluginSettingTab {
   }
 
   private addCodeBlock(container: HTMLElement, text: string, cls: string): void {
-    const wrapper = container.createEl("div", { cls: "render-api-code-wrapper" });
+    const wrapper = container.createDiv({ cls: "render-api-code-wrapper" });
     const pre = wrapper.createEl("pre", { cls });
     pre.createEl("code", { text });
 
@@ -265,7 +265,7 @@ export class RenderApiSettingTab extends PluginSettingTab {
 
     // ── MCP config code block ──
     const transport = this.plugin.settings.mcpTransport === "sse" ? "streamable-http" : this.plugin.settings.mcpTransport;
-    const mcpConfigEl = containerEl.createEl("div", { cls: "render-api-mcp-config" });
+    const mcpConfigEl = containerEl.createDiv({ cls: "render-api-mcp-config" });
 
     // Agent selector
     new Setting(mcpConfigEl)

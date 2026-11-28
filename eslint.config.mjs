@@ -49,6 +49,7 @@ export default tseslint.config(
       "obsidianmd/object-assign": "error",
       "obsidianmd/platform": "error",
       "obsidianmd/prefer-abstract-input-suggest": "error",
+      "obsidianmd/prefer-window-timers": "error",
       "obsidianmd/regex-lookbehind": "error",
       "obsidianmd/sample-names": "error",
       "obsidianmd/validate-manifest": "error",
@@ -66,6 +67,7 @@ export default tseslint.config(
       "obsidianmd/no-plugin-as-component": "error",
       "obsidianmd/no-view-references-in-plugin": "error",
       "obsidianmd/no-unsupported-api": "error",
+      "obsidianmd/prefer-create-el": "error",
       "obsidianmd/prefer-file-manager-trash-file": "warn",
       "obsidianmd/prefer-instanceof": "error",
     },
@@ -96,6 +98,9 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       "@typescript-eslint/no-explicit-any": "warn",
+      // Community review asks for no unnecessary console output; debug/warn/error
+      // stay allowed because they are gated behind the plugin's debug switch.
+      "no-console": ["warn", { allow: ["debug", "warn", "error"] }],
     },
   }
 );

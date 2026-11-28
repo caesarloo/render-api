@@ -130,7 +130,7 @@ export class RenderService {
   /** Log only when debugLogEnabled is true. */
   private log(...args: unknown[]): void {
     if (this.debugLogEnabled) {
-      console.log("[Render API]", ...args);
+      console.debug("[Render API]", ...args);
       this._logBuffer.push(`[LOG] ${args.map(String).join(" ")}`);
     }
   }
@@ -285,9 +285,8 @@ export class RenderService {
     inlineImages?: boolean,
   ): Promise<RenderResult> {
     const doc = activeDocument;
-    const el = doc.createElement("div");
-    el.classList.add("render-api-render-container");
-    doc.body.appendChild(el);
+    // Obsidian's createDiv() appends to the receiver, so no separate appendChild.
+    const el = doc.body.createDiv({ cls: "render-api-render-container" });
 
     try {
       // Step 1: Preprocess wiki-style embeds to app:// <img> tags
