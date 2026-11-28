@@ -15,7 +15,7 @@
 > - **Direct filesystem access** (Node.js `fs` module): Used only for **self-distributing the MCP stdio bridge script** (`mcp-server.js`). On first load, the plugin writes `mcp-server.js` to `.obsidian/plugins/render-api/` so community marketplace users can use stdio mode without manual installation. This is the only filesystem write outside the vault API.
 > - **Clipboard access** (`navigator.clipboard`): Used only for the **"Copy" button** in the MCP config section of the settings page. Users can one-click copy the generated Hermes/Claude config snippet. No clipboard monitoring or background access.
 
-**Current stable version**: `0.2.9`
+**Current stable version**: `0.2.10`
 
 **Latest release**: https://github.com/caesarloo/render-api/releases
 
@@ -236,7 +236,7 @@ mcp_servers:
 > - **直接文件系统访问**（Node.js `fs` 模块）：仅用于 **MCP stdio 桥接脚本的自分发**（`mcp-server.js`）。插件首次加载时，将 `mcp-server.js` 写入 `.obsidian/plugins/render-api/`，使社区市场下载用户无需手动安装即可使用 stdio 模式。这是唯一在 vault API 之外的文件系统写入操作。
 > - **剪贴板访问**（`navigator.clipboard`）：仅用于设置页 MCP 配置区的 **「复制」按钮**，用户可一键复制生成的 Hermes/Claude 配置。不会监控或后台访问剪贴板。
 
-当前稳定版本：`0.2.9`
+当前稳定版本：`0.2.10`
 
 最新发布页：https://github.com/caesarloo/render-api/releases
 
