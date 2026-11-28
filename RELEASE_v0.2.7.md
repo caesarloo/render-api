@@ -27,4 +27,4 @@ Obsidian's update check consistent.
 
 ## Commits
 - 699b7b6 docs: sync README stable version and versions.json to 0.2.6 (add 0.2.0–0.2.6 mappings)
-- (pending) release: bump version to 0.2.7 (version-face sync with RELEASE notes)
+- f8bb5f8 release: bump version to 0.2.7 (version-face sync: README and versions.json to 0.2.7) with RELEASE notes
